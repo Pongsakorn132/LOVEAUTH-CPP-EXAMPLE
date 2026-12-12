@@ -1,0 +1,19 @@
+# Build outputs
+*.exe
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.log
+*.tlog
+build/
+x64/
+Release/
+Debug/
+.vs/
+*.vcxproj.user
+
+# OS / temp files
+Thumbs.db
+.DS_Store
+desktop.ini
