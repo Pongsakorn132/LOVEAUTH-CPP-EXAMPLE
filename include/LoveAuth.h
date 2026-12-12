@@ -53,6 +53,7 @@ namespace LoveAuth {
         bool enable_watchdog = true;
         uint32_t watchdog_interval_ms = 2000;
         uint32_t heartbeat_interval_ms = 30000;
+        bool auto_rekey = true;
         bool auto_terminate_on_tamper = true;
     };
 
@@ -98,6 +99,21 @@ namespace LoveAuth {
         explicit operator bool() const { return authed; }
     };
 
+    struct HeartbeatInfo {
+        bool success = false;
+        bool active = false;
+        bool authed = false;
+        bool revoked = false;
+        bool rekey_recommended = false;
+        uint32_t rekey_count = 0;
+        uint64_t server_time = 0;
+        uint64_t session_time_left = 0;
+        std::string message;
+        UserInfo user;
+
+        explicit operator bool() const { return success && active && !revoked; }
+    };
+
     // ========================================================================
     // GLOBAL CONVENIENCE API (Single-Instance / Quick Integration)
     // ========================================================================
@@ -133,6 +149,21 @@ namespace LoveAuth {
      * @brief Verify the current session status against the server
      */
     SessionInfo CheckSession();
+
+    /**
+     * @brief Send a Protocol v2.1 liveness heartbeat and check revocation/rekey state
+     */
+    HeartbeatInfo Heartbeat();
+
+    /**
+     * @brief Rotate the active AES-256-GCM session key using ephemeral ECDH P-256
+     */
+    bool RekeySession();
+
+    /**
+     * @brief Return the SHA-256 hash of the executable code section for App Settings pinning
+     */
+    std::string GetTextSectionHash();
 
     /**
      * @brief Check if the client is currently authenticated
@@ -230,6 +261,9 @@ namespace LoveAuth {
         AuthResult LicenseOnly(const std::string& license_key);
         bool Ping();
         SessionInfo CheckSession();
+        HeartbeatInfo Heartbeat();
+        bool RekeySession();
+        std::string GetTextSectionHash() const;
         bool IsAuthed() const;
 
         std::string FetchVariable(const std::string& var_key);

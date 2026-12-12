@@ -57,7 +57,7 @@ cmake --build build --config Release
 ## ฟีเจอร์ความปลอดภัยที่มีในตัว SDK
 - **ECDH P-256 + AES-256-GCM AEAD + RSA-2048 Signature:** กันดักจับ/ปลอม Response และ Replay Attack ด้วย nonce + monotonic seq
 - **TLS SPKI Certificate Pinning:** ตรวจ Public Key Pinning ป้องกัน Fiddler / Charles / mitmproxy
-- **Native Anti-Debug & Watchdog:** PEB Export Hashing, Direct Syscall, HWBP/Debug flags detection, Runtime `.text` integrity check และ `CheckSession()` Heartbeat อัตโนมัติ
+- **Native Anti-Debug & Watchdog:** PEB Export Hashing, Direct Syscall, HWBP/Debug flags detection, Runtime `.text` integrity check (`GetTextSectionHash()`), `Heartbeat()` kill-switch ตรวจสอบเรียลไทม์ และ Forward-Secret ECDH `RekeySession()` อัตโนมัติ
 
 ---
 
