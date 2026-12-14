@@ -67,8 +67,12 @@ int main() {
     std::cout << HIDE_STR("==================================================\n");
 
     // 1. Run Anti-Debug & Evasion Checks
-    if (!LoveAuth::RunSecurityChecks()) {
-        std::cout << HIDE_STR("[!] Debugger or analysis environment detected.\n");
+    auto sec = LoveAuth::RunSecurityChecksDetailed();
+    if (!sec) {
+        std::cout << HIDE_STR("[!] ") << sec.message << "\n";
+        for (const auto& item : sec.findings) {
+            std::cout << HIDE_STR("    - ") << item << "\n";
+        }
         return 1;
     }
 

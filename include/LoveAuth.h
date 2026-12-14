@@ -118,6 +118,14 @@ namespace LoveAuth {
         explicit operator bool() const { return success && active && !revoked; }
     };
 
+    struct SecurityCheckResult {
+        bool safe = false;
+        std::string message;
+        std::vector<std::string> findings;
+
+        explicit operator bool() const { return safe; }
+    };
+
     // ========================================================================
     // GLOBAL CONVENIENCE API (Single-Instance / Quick Integration)
     // ========================================================================
@@ -208,9 +216,13 @@ namespace LoveAuth {
 
     /**
      * @brief Run local anti-debugging, hardware breakpoint and evasion checks
-     * @return true if environment is safe, false if debugger or analysis tool is detected
+     * @return true if environment is safe, false if debugger or analysis tool is detected.
+     *         On failure, GetLastError() and GetLastSecurityFindings() describe what was detected.
      */
     bool RunSecurityChecks();
+    bool RunSecurityChecks(std::string& out_details);
+    SecurityCheckResult RunSecurityChecksDetailed();
+    std::vector<std::string> GetLastSecurityFindings();
 
     /**
      * @brief Quick accessors for the current authenticated session
@@ -285,6 +297,7 @@ namespace LoveAuth {
         const std::string& GetHWID() const;
         const std::string& GetSessionToken() const;
         const AuthResult& GetLastResponse() const;
+        std::vector<std::string> GetLastSecurityFindings() const;
         UserInfo GetUser() const;
         uint64_t GetSecondsLeft() const;
         std::string GetFormattedTimeLeft() const;
