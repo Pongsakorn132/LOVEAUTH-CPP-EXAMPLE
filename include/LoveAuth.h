@@ -60,6 +60,7 @@ namespace LoveAuth {
     using TamperCallback = void(*)(const char* reason);
 
     struct UserInfo {
+        std::string id;
         std::string username;
         uint64_t expires_at = 0;
         uint64_t seconds_left = 0;
@@ -82,6 +83,8 @@ namespace LoveAuth {
     struct AuthResult {
         bool success = false;
         std::string message;
+        uint64_t server_time = 0;
+        std::string auth_proof;
         UserInfo user;
 
         explicit operator bool() const { return success; }
@@ -109,6 +112,7 @@ namespace LoveAuth {
         uint64_t server_time = 0;
         uint64_t session_time_left = 0;
         std::string message;
+        std::string auth_proof;
         UserInfo user;
 
         explicit operator bool() const { return success && active && !revoked; }
@@ -289,6 +293,10 @@ namespace LoveAuth {
         const std::string& GetDownloadUrl() const;
         bool IsUpdateRequired() const;
         bool IsMaintenance() const;
+        std::string GetLastVarsHash() const;
+        std::string GetAuthProof() const;
+        uint64_t GetServerTimeAtAuth() const;
+        bool VerifyRsaProof(const std::string& message, const std::string& sig_b64) const;
 
     public:
         class Impl;

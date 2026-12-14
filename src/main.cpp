@@ -63,7 +63,7 @@ namespace {
 int main() {
     SetConsoleTitleA(HIDE_STR("LOVECHEATAUTH C++ Example").c_str());
     std::cout << HIDE_STR("==================================================\n");
-    std::cout << HIDE_STR("  LOVECHEATAUTH C++20 SDK Example\n");
+    std::cout << HIDE_STR("  LOVECHEATAUTH C++20 SDK Example (Protocol v2.2)\n");
     std::cout << HIDE_STR("==================================================\n");
 
     // 1. Run Anti-Debug & Evasion Checks
@@ -126,7 +126,7 @@ int main() {
         auth = LoveAuth::LicenseLogin(Trim(key));
     }
 
-    if (!auth) {
+    if (!auth || auth.auth_proof.empty()) {
         std::cout << HIDE_STR("\n[-] Authentication failed: ") << auth.message << "\n";
         LoveAuth::Shutdown();
         return 1;
@@ -149,14 +149,14 @@ int main() {
     //     std::cout << "[+] Payload bytes in RAM: " << payload.size << "\n";
     // }
 
-    // 6. Verify Protocol v2.1 Heartbeat, ECDH Rekey & Watchdog Health
+    // 6. Verify Protocol v2.2 Heartbeat, Detached RSA auth_proof, ECDH Rekey & Watchdog Health
     auto hb = LoveAuth::Heartbeat();
-    if (hb && hb.authed && LoveAuth::IsWatchdogHealthy()) {
+    if (hb && hb.authed && !hb.auth_proof.empty() && LoveAuth::IsWatchdogHealthy()) {
         if (LoveAuth::RekeySession()) {
             std::cout << HIDE_STR("[+] Forward-secret session key rotated via ECDH P-256.\n");
         }
-        LoveAuth::Log(HIDE_STR("Client started cleanly"));
-        std::cout << HIDE_STR("[+] Session & Watchdog healthy. Application unlocked!\n");
+        LoveAuth::Log(HIDE_STR("Client started cleanly (Protocol v2.2)"));
+        std::cout << HIDE_STR("[+] Session, RSA Proof & Watchdog healthy. Application unlocked!\n");
     }
 
     // Put your main application logic here...

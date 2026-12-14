@@ -54,10 +54,11 @@ cmake --build build --config Release
 
 ---
 
-## ฟีเจอร์ความปลอดภัยที่มีในตัว SDK
-- **ECDH P-256 + AES-256-GCM AEAD + RSA-2048 Signature:** กันดักจับ/ปลอม Response และ Replay Attack ด้วย nonce + monotonic seq
-- **TLS SPKI Certificate Pinning:** ตรวจ Public Key Pinning ป้องกัน Fiddler / Charles / mitmproxy
-- **Native Anti-Debug & Watchdog:** PEB Export Hashing, Direct Syscall, HWBP/Debug flags detection, Runtime `.text` integrity check (`GetTextSectionHash()`), `Heartbeat()` kill-switch ตรวจสอบเรียลไทม์ และ Forward-Secret ECDH `RekeySession()` อัตโนมัติ
+## ฟีเจอร์ความปลอดภัยที่มีในตัว SDK (Protocol v2.2)
+- **Strict Protocol v2.2 (ECDH P-256 + `client_proof` HMAC + AES-256-GCM AEAD + RSA-2048):** พิสูจน์ `app_secret` ตั้งแต่ `/api/v1/init` ผูก AAD `app_id|nonce|hwid`, ±60s timestamp window, single-use nonce, monotonic `seq`, `req_action`/`app_id` binding และ detached RSA `auth_proof` / `vars_proof` (`vars_hash`)
+- **DPAPI RAM Sealing (`CryptProtectMemory`):** เข้ารหัส session key และ `secret_hash` ในหน่วยความจำ และล้าง `app_secret` ทันทีหลัง init
+- **TLS SPKI + Hostname Pinning:** ตรวจ `CertVerifyCertificateChainPolicy` + Public Key Pinning พร้อมบังคับ `INTERNET_OPEN_TYPE_DIRECT` ป้องกัน Fiddler / Charles / mitmproxy / WinINet system proxy
+- **Native Anti-Debug, IAT Guard & Watchdog:** PEB Export Hashing, Direct Syscall, HWBP/Debug flags detection, Inline + Win11 IAT Hook detection, `GetTextSectionHash()`, `Heartbeat()` single-active-session kill-switch และ Forward-Secret ECDH `RekeySession()` อัตโนมัติ (จำกัด 100 ครั้ง/เซสชัน)
 
 ---
 
