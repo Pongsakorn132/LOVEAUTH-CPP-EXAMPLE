@@ -12,6 +12,7 @@
  */
 
 #include "LoveAuth.h"
+#include "vmp_markers.h"
 #include <array>
 #include <cstdint>
 #include <iostream>
@@ -53,6 +54,23 @@ namespace {
         size_t last = str.find_last_not_of(" \t\r\n");
         return str.substr(first, (last - first + 1));
     }
+
+    void PauseBeforeExit() {
+        std::cout << "\nPress Enter to exit...";
+        std::string dummy;
+        std::getline(std::cin, dummy);
+    }
+
+    void PrintServerDiagnostics() {
+        const uint32_t retrySec = LoveAuth::GetRetryAfterSeconds();
+        if (retrySec > 0) {
+            std::cout << "    Retry-After : " << retrySec << "s\n";
+        }
+        const std::string reqId = LoveAuth::GetLastRequestId();
+        if (!reqId.empty()) {
+            std::cout << "    Request ID  : " << reqId << "\n";
+        }
+    }
 }
 
 #define HIDE_STR(s) ([]() -> std::string { \
@@ -60,19 +78,50 @@ namespace {
     return _h.unlock(); \
 }())
 
+LOVE_PROTECTED_FN void ProtectedFeatureDemo() {
+    LOVE_VMP_ULTRA_BEGIN("ProtectedFeatureDemo");
+
+    // 1. Server-bound gate: statements inside `if (LoveAuth::offset)` only execute
+    //    when a real server-authenticated & signed offset table is loaded.
+    if (LoveAuth::offset) {
+        std::cout << HIDE_STR("[+] Offset gate OPEN (entries=") << LoveAuth::offset.Count() << ")\n";
+        const uint64_t worldOffset = LoveAuth::offset[HIDE_STR("world_ptr")];
+        if (worldOffset != 0) {
+            const uintptr_t resolvedAddr = LoveAuth::offset.Address(
+                HIDE_STR("world_ptr"),
+                reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr))
+            );
+            std::cout << HIDE_STR("    world_ptr -> 0x") << std::hex << resolvedAddr << std::dec << "\n";
+        }
+
+        // 2. Decrypt embedded RT_RCDATA #101 (packed automatically by LoveAuthPack.exe)
+        //    using server-only variable "rx" (authed_only = 1 in Dashboard).
+        LoveAuth::DataBuffer cfgBuf;
+        if (LoveAuth::offset.LoadResource(101, cfgBuf, HIDE_STR("rx"))) {
+            cfgBuf.Access([](const uint8_t* ptr, size_t len) {
+                std::cout << HIDE_STR("[+] Unlocked embedded RCDATA #101 (") << len << HIDE_STR(" bytes)\n");
+                std::string preview(reinterpret_cast<const char*>(ptr), (len < 128 ? len : 128));
+                std::cout << preview << "\n";
+            });
+            cfgBuf.Clear();
+        }
+    } else {
+        std::cout << HIDE_STR("[*] Offset gate locked (configure Server Variables on Dashboard to unlock).\n");
+    }
+
+    LOVE_VMP_END();
+}
+
 int main() {
     SetConsoleTitleA(HIDE_STR("LOVECHEATAUTH C++ Example").c_str());
     std::cout << HIDE_STR("==================================================\n");
-    std::cout << HIDE_STR("  LOVECHEATAUTH C++20 SDK Example (Protocol v2.2)\n");
+    std::cout << HIDE_STR("  LOVECHEATAUTH C++20 SDK Example\n");
     std::cout << HIDE_STR("==================================================\n");
 
     // 1. Run Anti-Debug & Evasion Checks
-    auto sec = LoveAuth::RunSecurityChecksDetailed();
-    if (!sec) {
-        std::cout << HIDE_STR("[!] ") << sec.message << "\n";
-        for (const auto& item : sec.findings) {
-            std::cout << HIDE_STR("    - ") << item << "\n";
-        }
+    if (!LoveAuth::RunSecurityChecks()) {
+        std::cout << HIDE_STR("[!] Debugger or analysis environment detected.\n");
+        PauseBeforeExit();
         return 1;
     }
 
@@ -96,6 +145,8 @@ int main() {
         } else {
             std::cout << HIDE_STR("[!] Init failed: ") << LoveAuth::GetLastError() << "\n";
         }
+        PrintServerDiagnostics();
+        PauseBeforeExit();
         return 1;
     }
     std::cout << HIDE_STR("[+] Connected! HWID: ") << LoveAuth::GetHWID().substr(0, 16) << "...\n\n";
@@ -130,9 +181,11 @@ int main() {
         auth = LoveAuth::LicenseLogin(Trim(key));
     }
 
-    if (!auth || auth.auth_proof.empty()) {
+    if (!auth) {
         std::cout << HIDE_STR("\n[-] Authentication failed: ") << auth.message << "\n";
+        PrintServerDiagnostics();
         LoveAuth::Shutdown();
+        PauseBeforeExit();
         return 1;
     }
 
@@ -141,30 +194,36 @@ int main() {
     std::cout << HIDE_STR("    Access Tier : Level ") << auth.user.level << "\n";
     std::cout << HIDE_STR("    Time Left   : ") << LoveAuth::GetFormattedTimeLeft() << "\n";
 
-    // 4. Fetch Encrypted Server Variables (only accessible when authed)
+    // 4. Server-gated Runtime Offsets & Protected Embedded Resource (#101)
+    ProtectedFeatureDemo();
+
+    // 5. Fetch Encrypted Server Variables & Protected File Payload into masked RAM
     auto vars = LoveAuth::GetAllVariables();
     if (!vars.empty()) {
         std::cout << HIDE_STR("[+] Synced ") << vars.size() << HIDE_STR(" server variable(s).\n");
     }
 
-    // 5. Fetch Protected Binary Payload directly into RAM (zero disk write)
-    // auto payload = LoveAuth::FetchProtectedPayload("your_file_id");
-    // if (payload) {
-    //     std::cout << "[+] Payload bytes in RAM: " << payload.size << "\n";
+    // auto file = LoveAuth::GetFile("your_file_id");
+    // if (file) {
+    //     file.content.Access([](const uint8_t* ptr, size_t len) {
+    //         std::cout << "[+] Payload bytes in masked RAM: " << len << "\n";
+    //     });
+    //     file.content.Clear();
     // }
 
-    // 6. Verify Protocol v2.2 Heartbeat, Detached RSA auth_proof, ECDH Rekey & Watchdog Health
+    // 6. Verify Protocol v3 Heartbeat, ECDH Rekey & Watchdog Health
     auto hb = LoveAuth::Heartbeat();
-    if (hb && hb.authed && !hb.auth_proof.empty() && LoveAuth::IsWatchdogHealthy()) {
+    if (hb && hb.authed && LoveAuth::IsWatchdogHealthy()) {
         if (LoveAuth::RekeySession()) {
             std::cout << HIDE_STR("[+] Forward-secret session key rotated via ECDH P-256.\n");
         }
-        LoveAuth::Log(HIDE_STR("Client started cleanly (Protocol v2.2)"));
-        std::cout << HIDE_STR("[+] Session, RSA Proof & Watchdog healthy. Application unlocked!\n");
+        LoveAuth::Log(HIDE_STR("Client started cleanly"));
+        std::cout << HIDE_STR("[+] Session & Watchdog healthy. Application unlocked!\n");
     }
 
     // Put your main application logic here...
 
     LoveAuth::Shutdown();
+    PauseBeforeExit();
     return 0;
 }

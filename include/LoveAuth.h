@@ -1,39 +1,14 @@
 #pragma once
 
-/**
- * ============================================================================
- * LoveAuth SDK - Enterprise C++ Authentication Library
- * ============================================================================
- * 
- * Usage in any C++ Project:
- *   #include "LoveAuth.h"
- *   (LoveAuth.lib will be automatically linked via MSVC #pragma comment)
- * 
- * Example:
- *   if (!LoveAuth::Init("lovecheat_demo_app", "demo_app_secret", "1.0", "http://127.0.0.1:8080")) {
- *       std::cout << "Init error: " << LoveAuth::GetLastError() << std::endl;
- *       return 1;
- *   }
- *   
- *   auto auth = LoveAuth::LicenseLogin("YOUR-LICENSE-KEY");
- *   if (!auth) {
- *       std::cout << "Auth failed: " << auth.message << std::endl;
- *       return 1;
- *   }
- *   
- *   std::cout << "Logged in! Expiry left: " << LoveAuth::GetFormattedTimeLeft() << std::endl;
- * ============================================================================
- */
-
+#include <cstdint>
+#include <map>
+#include <memory>
 #include <string>
 #include <vector>
-#include <map>
-#include <cstdint>
-#include <memory>
 
 #if defined(_MSC_VER) && !defined(LOVE_AUTH_NO_AUTOLINK)
     #pragma comment(lib, "LoveAuth.lib")
-    #pragma comment(lib, "wininet.lib")
+    #pragma comment(lib, "winhttp.lib")
     #pragma comment(lib, "bcrypt.lib")
     #pragma comment(lib, "crypt32.lib")
     #pragma comment(lib, "user32.lib")
@@ -60,12 +35,115 @@ namespace LoveAuth {
     using TamperCallback = void(*)(const char* reason);
 
     struct UserInfo {
-        std::string id;
         std::string username;
         uint64_t expires_at = 0;
         uint64_t seconds_left = 0;
         int level = 0;
         std::string hwid;
+    };
+
+    class Client;
+    class DataBuffer;
+
+    class Offsets {
+    public:
+        explicit operator bool() const noexcept;
+        bool operator()(const std::string& name) const noexcept;
+        bool Ready() const noexcept;
+
+        bool Sync(const std::string& prefix = "");
+        bool Has(const std::string& name) const noexcept;
+        uint64_t Get(const std::string& name, uint64_t fallback = 0) const noexcept;
+        uint64_t operator[](const std::string& name) const noexcept;
+        uintptr_t Address(const std::string& name, uintptr_t module_base) const noexcept;
+        std::string Text(const std::string& name) const;
+        size_t Count() const noexcept;
+
+        bool LoadData(
+            uint32_t id,
+            const uint8_t* input,
+            size_t len,
+            DataBuffer& out,
+            const std::string& key_name = "rx"
+        ) const;
+        bool LoadResource(
+            uint32_t res_id,
+            DataBuffer& out,
+            const std::string& key_name = "rx"
+        ) const;
+        void Clear() noexcept;
+
+        template <typename Fn>
+        bool Invoke(Fn&& fn) const {
+            if (!Ready()) return false;
+            fn(*this);
+            return true;
+        }
+
+        template <typename Fn>
+        bool With(const std::string& name, Fn&& fn) const {
+            if (!Ready() || !Has(name)) return false;
+            const uint64_t val = Get(name, 0);
+            if (val == 0) return false;
+            fn(val);
+            return true;
+        }
+
+    private:
+        friend class Client;
+        friend struct OffsetBootstrap;
+        constexpr explicit Offsets(bool is_global) noexcept
+            : m_owner(nullptr), m_global(is_global) {}
+        void Bind(void* owner) noexcept { m_owner = owner; }
+
+        void* m_owner = nullptr;
+        bool m_global = false;
+    };
+
+    class DataBuffer {
+    public:
+        DataBuffer();
+        ~DataBuffer();
+        DataBuffer(const DataBuffer&) = delete;
+        DataBuffer& operator=(const DataBuffer&) = delete;
+        DataBuffer(DataBuffer&& other) noexcept;
+        DataBuffer& operator=(DataBuffer&& other) noexcept;
+
+        bool Empty() const noexcept;
+        size_t Size() const noexcept;
+        void Clear() noexcept;
+
+        template <typename Fn>
+        bool Access(Fn&& fn) const {
+            std::vector<uint8_t> tmp;
+            if (!CopyOut(tmp)) return false;
+            fn(tmp.data(), tmp.size());
+            ReleaseTemp(tmp);
+            return true;
+        }
+
+    private:
+        friend class Client;
+        void Set(const uint8_t* data, size_t len);
+        bool CopyOut(std::vector<uint8_t>& out) const;
+        static void ReleaseTemp(std::vector<uint8_t>& buf) noexcept;
+
+        struct Impl;
+        std::unique_ptr<Impl> m_impl;
+    };
+
+    struct FileResult {
+        bool success = false;
+        std::string message;
+        std::string id;
+        std::string name;
+        uint32_t level = 0;
+        size_t size = 0;
+        std::string checksum;
+        DataBuffer content;
+        std::string download_url;
+
+        explicit operator bool() const noexcept { return success; }
     };
 
     struct ProtectedPayload {
@@ -83,8 +161,6 @@ namespace LoveAuth {
     struct AuthResult {
         bool success = false;
         std::string message;
-        uint64_t server_time = 0;
-        std::string auth_proof;
         UserInfo user;
 
         explicit operator bool() const { return success; }
@@ -112,27 +188,12 @@ namespace LoveAuth {
         uint64_t server_time = 0;
         uint64_t session_time_left = 0;
         std::string message;
-        std::string auth_proof;
         UserInfo user;
 
         explicit operator bool() const { return success && active && !revoked; }
     };
 
-    struct SecurityCheckResult {
-        bool safe = false;
-        std::string message;
-        std::vector<std::string> findings;
-
-        explicit operator bool() const { return safe; }
-    };
-
-    // ========================================================================
-    // GLOBAL CONVENIENCE API (Single-Instance / Quick Integration)
-    // ========================================================================
-
-    /**
-     * @brief Initialize the global LoveAuth instance
-     */
+    // Global API
     bool Init(const Config& config);
     bool Init(
         const std::string& app_id,
@@ -142,121 +203,59 @@ namespace LoveAuth {
         bool enforce_integrity = false
     );
 
-    /**
-     * @brief Authenticate using only a License Key
-     */
     AuthResult LicenseLogin(const std::string& license_key);
-
-    /**
-     * @brief Authenticate using a Username & Password
-     */
     AuthResult Login(const std::string& username, const std::string& password);
-
-    /**
-     * @brief Register a new user with Username, Password, and License Key
-     */
     AuthResult Register(const std::string& username, const std::string& password, const std::string& license_key);
 
-    /**
-     * @brief Verify the current session status against the server
-     */
     SessionInfo CheckSession();
-
-    /**
-     * @brief Send a Protocol v2.1 liveness heartbeat and check revocation/rekey state
-     */
     HeartbeatInfo Heartbeat();
-
-    /**
-     * @brief Rotate the active AES-256-GCM session key using ephemeral ECDH P-256
-     */
     bool RekeySession();
-
-    /**
-     * @brief Return the SHA-256 hash of the executable code section for App Settings pinning
-     */
+    bool SyncOffsets(const std::string& prefix = "");
     std::string GetTextSectionHash();
-
-    /**
-     * @brief Check if the client is currently authenticated
-     */
     bool IsAuthed();
-
-    /**
-     * @brief Ping the server to check connectivity
-     */
     bool Ping();
 
-    /**
-     * @brief Fetch a protected server-side variable (e.g. game offset, payload)
-     */
     std::string GetVariable(const std::string& var_key);
-
-    /**
-     * @brief Fetch all protected server-side variables configured for this app
-     */
     std::map<std::string, std::string> GetAllVariables();
-
-    /**
-     * @brief Download a protected file/payload by file_id from the server directly into memory
-     * @param file_id File ID configured in Web Dashboard (e.g. "core_module" or "n_txt")
-     * @return Raw file bytes in RAM (never touches client disk, 0 MB on server)
-     */
     std::vector<uint8_t> DownloadFile(const std::string& file_id);
-
-    /**
-     * @brief Fetch protected server-side payload by file_id with in-memory integrity verification
-     */
     ProtectedPayload FetchProtectedPayload(const std::string& file_id);
-
-    /**
-     * @brief Send an audit log message to the server
-     */
+    FileResult GetFile(const std::string& file_id);
+    bool OpenPackage(
+        const std::vector<uint8_t>& data,
+        const std::string& key,
+        DataBuffer& out,
+        uint32_t* out_level = nullptr
+    );
     bool Log(const std::string& message);
-
-    /**
-     * @brief Run local anti-debugging, hardware breakpoint and evasion checks
-     * @return true if environment is safe, false if debugger or analysis tool is detected.
-     *         On failure, GetLastError() and GetLastSecurityFindings() describe what was detected.
-     */
     bool RunSecurityChecks();
-    bool RunSecurityChecks(std::string& out_details);
-    SecurityCheckResult RunSecurityChecksDetailed();
-    std::vector<std::string> GetLastSecurityFindings();
 
-    /**
-     * @brief Quick accessors for the current authenticated session
-     */
     UserInfo GetUser();
     std::string GetHWID();
     std::string GetSessionToken();
     std::string GetLastError();
+    std::string GetLastRequestId();
+    uint32_t GetRetryAfterSeconds();
     uint64_t GetSecondsLeft();
     std::string GetFormattedTimeLeft();
 
-    /**
-     * @brief Server metadata & update status
-     */
     std::string GetLatestVersion();
     std::string GetDownloadUrl();
     bool IsUpdateRequired();
     bool IsMaintenance();
 
-    /**
-     * @brief Runtime Integrity Watchdog & Heartbeat controls
-     */
     bool StartWatchdog();
     void StopWatchdog();
     bool IsWatchdogHealthy();
     void SetTamperCallback(TamperCallback cb);
     void Shutdown();
 
-    // ========================================================================
-    // OBJECT-ORIENTED CLIENT CLASS (For advanced / multi-instance use cases)
-    // ========================================================================
+    extern Offsets offset;
 
+    // Multi-instance Client
     class Client {
     public:
+        Offsets offset;
+
         explicit Client(const Config& config);
         Client(
             const std::string& app_id,
@@ -275,10 +274,12 @@ namespace LoveAuth {
         AuthResult Register(const std::string& username, const std::string& password, const std::string& license_key);
         AuthResult Login(const std::string& username, const std::string& password);
         AuthResult LicenseOnly(const std::string& license_key);
+        AuthResult LicenseLogin(const std::string& license_key);
         bool Ping();
         SessionInfo CheckSession();
         HeartbeatInfo Heartbeat();
         bool RekeySession();
+        bool SyncOffsets(const std::string& prefix = "");
         std::string GetTextSectionHash() const;
         bool IsAuthed() const;
 
@@ -286,6 +287,13 @@ namespace LoveAuth {
         std::map<std::string, std::string> FetchAllVariables();
         std::vector<uint8_t> DownloadFile(const std::string& file_id);
         ProtectedPayload FetchProtectedPayload(const std::string& file_id);
+        FileResult GetFile(const std::string& file_id);
+        static bool OpenPackage(
+            const std::vector<uint8_t>& data,
+            const std::string& key,
+            DataBuffer& out,
+            uint32_t* out_level = nullptr
+        );
         bool SendLog(const std::string& log_message);
 
         void SetIgnoreSslErrors(bool ignore);
@@ -297,7 +305,8 @@ namespace LoveAuth {
         const std::string& GetHWID() const;
         const std::string& GetSessionToken() const;
         const AuthResult& GetLastResponse() const;
-        std::vector<std::string> GetLastSecurityFindings() const;
+        const std::string& GetLastRequestId() const;
+        uint32_t GetRetryAfterSeconds() const;
         UserInfo GetUser() const;
         uint64_t GetSecondsLeft() const;
         std::string GetFormattedTimeLeft() const;
@@ -306,14 +315,10 @@ namespace LoveAuth {
         const std::string& GetDownloadUrl() const;
         bool IsUpdateRequired() const;
         bool IsMaintenance() const;
-        std::string GetLastVarsHash() const;
-        std::string GetAuthProof() const;
-        uint64_t GetServerTimeAtAuth() const;
-        bool VerifyRsaProof(const std::string& message, const std::string& sig_b64) const;
 
-    public:
-        class Impl;
     private:
+        friend struct OffsetBootstrap;
+        class Impl;
         std::unique_ptr<Impl> m_impl;
     };
 

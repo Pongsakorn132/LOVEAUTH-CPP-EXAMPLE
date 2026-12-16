@@ -1,11 +1,18 @@
 # Build outputs
 *.exe
+!tools/LoveAuthPack.exe
+!tools/LoveAuthVmpGen.exe
 *.obj
 *.pdb
 *.ilk
 *.exp
 *.log
 *.tlog
+*.local
+*.map
+*.vmp
+res_blobs/
+resources_blob.rc
 build/
 x64/
 Release/

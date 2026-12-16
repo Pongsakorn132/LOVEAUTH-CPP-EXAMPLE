@@ -1,0 +1,8 @@
+{
+  "module": "demo_core",
+  "feature_flags": {
+    "esp": true,
+    "aim": false
+  },
+  "build": 1
+}

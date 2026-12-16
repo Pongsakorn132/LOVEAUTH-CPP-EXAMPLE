@@ -41,7 +41,7 @@
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <AdditionalIncludeDirectories>$(ProjectDir)include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions>/utf-8 /Brepro %(AdditionalOptions)</AdditionalOptions>
       <RuntimeTypeInfo>false</RuntimeTypeInfo>
       <ControlFlowGuard>Guard</ControlFlowGuard>
       <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
@@ -51,15 +51,30 @@
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>false</GenerateDebugInformation>
+      <GenerateMapFile>true</GenerateMapFile>
+      <MapFileName>$(OutDir)LoveAuthExample.map</MapFileName>
+      <AdditionalOptions>/Brepro /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /GUARD:CF %(AdditionalOptions)</AdditionalOptions>
       <AdditionalLibraryDirectories>$(ProjectDir)lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>LoveAuth.lib;wininet.lib;bcrypt.lib;crypt32.lib;user32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>LoveAuth.lib;winhttp.lib;bcrypt.lib;crypt32.lib;user32.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
+    <PostBuildEvent>
+      <Command>"$(ProjectDir)tools\LoveAuthVmpGen.exe" --map "$(OutDir)LoveAuthExample.map" --input "$(TargetFileName)" --output "$(TargetName)_vmp$(TargetExt)" --vmp-out "$(TargetPath).vmp" --extra-ultra "ProtectedFeatureDemo" --auto-run-vmp</Command>
+      <Message>Generating VMProtect .vmp configuration via LoveAuthVmpGen.exe...</Message>
+    </PostBuildEvent>
   </ItemDefinitionGroup>
+  <Target Name="PackLoveAuthResources" BeforeTargets="PrepareForBuild;ResourceCompile">
+    <MakeDir Directories="$(ProjectDir)build" />
+    <Exec WorkingDirectory="$(ProjectDir)" Command="&quot;$(ProjectDir)tools\LoveAuthPack.exe&quot; --manifest &quot;$(ProjectDir)resources\manifest.json&quot; --key-file &quot;$(ProjectDir)resources\rx_key.local&quot; --out-dir &quot;$(ProjectDir)build\res_blobs&quot; --rc-out &quot;$(ProjectDir)build\resources_blob.rc&quot;" />
+  </Target>
   <ItemGroup>
     <ClInclude Include="include\LoveAuth.h" />
+    <ClInclude Include="include\vmp_markers.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="src\main.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="build\resources_blob.rc" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>
