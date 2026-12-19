@@ -63,11 +63,11 @@ target_link_libraries(LoveAuthExample PRIVATE
 if (MSVC)
     set_property(TARGET LoveAuthExample PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
     target_compile_options(LoveAuthExample PRIVATE
-        /W4 /EHsc /permissive- /utf-8 /GR- /GS /guard:cf /Gw /Gy /Brepro
+        /W4 /EHsc /permissive- /utf-8 /GR- /GS /d2FH4- /d2Qvec- /Gw /Gy /Brepro
         $<$<CONFIG:Release>:/O2 /Ob2 /Oi /Ot /DNDEBUG>
     )
     target_link_options(LoveAuthExample PRIVATE
-        /GUARD:CF /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /CETCOMPAT
+        /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /CETCOMPAT
         $<$<CONFIG:Release>:/OPT:REF /OPT:ICF /DEBUG:NONE /RELEASE /Brepro /MAP:${CMAKE_CURRENT_SOURCE_DIR}/LoveAuthExample.map>
     )
     set_target_properties(LoveAuthExample PROPERTIES

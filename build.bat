@@ -77,9 +77,9 @@ if %errorlevel% neq 0 (
 
 echo.
 echo [*] Step 3/4: Compiling src\main.cpp -^> LoveAuthExample.exe ^(Release x64 + /MAP^)...
-cl.exe /nologo /std:c++20 /EHsc /utf-8 /MD /O2 /Ob2 /Oi /Ot /GS /GR- /guard:cf /Gw /Gy /Brepro /W4 /DNDEBUG ^
+cl.exe /nologo /std:c++20 /EHsc /utf-8 /MD /O2 /Ob2 /Oi /Ot /GS /GR- /d2FH4- /d2Qvec- /Gw /Gy /Brepro /W4 /DNDEBUG ^
     /I include src\main.cpp build\resources_blob.res /Fo:build\main.obj /Fe:"LoveAuthExample.exe" ^
-    /link /LIBPATH:lib /GUARD:CF /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /CETCOMPAT /OPT:REF /OPT:ICF /DEBUG:NONE /RELEASE /Brepro /MAP:LoveAuthExample.map ^
+    /link /LIBPATH:lib /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT /CETCOMPAT /OPT:REF /OPT:ICF /DEBUG:NONE /RELEASE /Brepro /MAP:LoveAuthExample.map ^
     LoveAuth.lib winhttp.lib bcrypt.lib crypt32.lib user32.lib
 
 if %errorlevel% neq 0 (
